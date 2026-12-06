@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/tacenva/database"
 	"github.com/tacenva/tacenva-core/config"
 	tacenvaentity "github.com/tacenva/tacenva-core/entity"
 	tacpassapp "github.com/tacenva/tacpass-core/app"
 	"github.com/tacenva/tacpassd/internal/feature/accesscontrol"
 	"github.com/tacenva/tacpassd/internal/feature/auth"
+	backuphandler "github.com/tacenva/tacpassd/internal/feature/backup"
 	"github.com/tacenva/tacpassd/internal/feature/vault"
 	"github.com/tacenva/tacpassd/internal/mdns"
 	"github.com/tacenva/tacpassd/internal/middleware"
@@ -52,26 +52,31 @@ func Run(dev bool) error {
 		return err
 	}
 
-	sqliteDB, err := OpenSQLite(
+	appDB, err := OpenSQLite(
 		cfg.Path(config.AppDBFileName),
 	)
 	if err != nil {
 		return err
 	}
 
-	if err := tacpassapp.Migrate(sqliteDB); err != nil {
+	if err := tacpassapp.Migrate(appDB); err != nil {
 		return err
 	}
 
-	tacenvaDB := database.New(
-		cfg.VaultDir(),
+	backupDB, err := OpenSQLite(
+		cfg.Path(config.BackupDBFileName),
 	)
-
-	services := tacpassapp.NewServices(
-		sqliteDB,
-		tacenvaDB,
-		cfg.Identity(),
+	if err != nil {
+		return err
+	}
+	services, err := tacpassapp.NewServices(
+		appDB,
+		backupDB,
+		cfg,
 	)
+	if err != nil {
+		return err
+	}
 
 	services.Vault.Sot.SetConfig(
 		cfg.VaultDir(),
@@ -126,11 +131,17 @@ func serve(
 		services.Auth,
 	)
 
+	backupHandler := backuphandler.NewHandler(
+		services.Backup,
+		cfg,
+	)
+
 	router := server.NewRouter(
 		authMiddleware,
 		authHandler,
 		accesscontrolHandler,
 		vaultHandler,
+		backupHandler,
 	)
 
 	var handler http.Handler = router
