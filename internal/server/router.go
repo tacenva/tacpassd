@@ -5,6 +5,7 @@ import (
 
 	"github.com/tacenva/tacpassd/internal/feature/accesscontrol"
 	"github.com/tacenva/tacpassd/internal/feature/auth"
+	"github.com/tacenva/tacpassd/internal/feature/backup"
 	"github.com/tacenva/tacpassd/internal/feature/vault"
 	"github.com/tacenva/tacpassd/internal/middleware"
 )
@@ -19,6 +20,7 @@ func NewRouter(
 	authHandler *auth.Handler,
 	accessControlHandler *accesscontrol.Handler,
 	vaultHandler *vault.Handler,
+	backupHandler *backup.Handler,
 ) http.Handler {
 	router := &Router{
 		mux:            http.NewServeMux(),
@@ -29,6 +31,7 @@ func NewRouter(
 	router.registerAuthRoutes(authHandler)
 	router.registerAccessControlRoutes(accessControlHandler)
 	router.registerVaultRoutes(vaultHandler)
+	router.registerBackupRoutes(backupHandler)
 
 	return router.mux
 }
@@ -185,4 +188,38 @@ func (r *Router) registerAccessControlRoutes(
 		handler.GetPublicKeys,
 	)
 
+}
+
+func (r *Router) registerBackupRoutes(
+	handler *backup.Handler,
+) {
+	r.handle(
+		"POST /backup",
+		handler.StartBackup,
+	)
+
+	r.handle(
+		"GET /backup/status",
+		handler.GetBackupStatus,
+	)
+
+	r.handle(
+		"GET /backup/checkpoints",
+		handler.ListCheckpoints,
+	)
+
+	r.handle(
+		"DELETE /backup/checkpoints/{checkpointName}",
+		handler.DeleteCheckpoint,
+	)
+
+	r.handle(
+		"POST /backup/checkpoints/{checkpointName}/restore",
+		handler.StartRestore,
+	)
+
+	r.handle(
+		"POST /backup/restore/cancel",
+		handler.CancelRestore,
+	)
 }
