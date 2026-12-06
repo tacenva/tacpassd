@@ -271,10 +271,6 @@ func (h *Handler) handleServiceError(
 		http.Error(w, err.Error(), http.StatusConflict)
 
 	default:
-		http.Error(
-			w,
-			"internal server error",
-			http.StatusInternalServerError,
-		)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }
