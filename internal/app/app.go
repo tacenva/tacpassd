@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	corebackup "github.com/tacenva/tacenva-core/backup"
 	"github.com/tacenva/tacenva-core/config"
 	tacenvaentity "github.com/tacenva/tacenva-core/entity"
 	tacpassapp "github.com/tacenva/tacpass-core/app"
@@ -34,6 +35,24 @@ func Run(dev bool) error {
 		"change a user's status interactively (approve/revoke)",
 	)
 
+	backupCmd := flag.Bool(
+		"backup",
+		false,
+		"create a backup",
+	)
+
+	restoreCmd := flag.String(
+		"restore",
+		"",
+		"prepare restore from a checkpoint",
+	)
+
+	cancelRestoreCmd := flag.Bool(
+		"cancel-restore",
+		false,
+		"cancel a pending restore",
+	)
+
 	version := flag.Bool(
 		"version",
 		false,
@@ -47,9 +66,29 @@ func Run(dev bool) error {
 		return nil
 	}
 
+	if err := validateCommands(
+		*initAccessCmd,
+		*userStatus,
+		*backupCmd,
+		*restoreCmd,
+		*cancelRestoreCmd,
+	); err != nil {
+		return err
+	}
+
 	cfg, err := config.LoadOrCreate(dev)
 	if err != nil {
 		return err
+	}
+
+	// Do not apply a pending restore when cancellation is requested.
+	if !*cancelRestoreCmd {
+		if err := corebackup.ApplyPendingRestore(cfg.BaseDir); err != nil {
+			return fmt.Errorf(
+				"apply pending restore: %w",
+				err,
+			)
+		}
 	}
 
 	appDB, err := OpenSQLite(
@@ -69,6 +108,7 @@ func Run(dev bool) error {
 	if err != nil {
 		return err
 	}
+
 	services, err := tacpassapp.NewServices(
 		appDB,
 		backupDB,
@@ -87,25 +127,152 @@ func Run(dev bool) error {
 		cfg.SotID,
 	)
 
-	if *initAccessCmd != "" {
+	switch {
+	case *initAccessCmd != "":
 		return initAccess(
 			services,
 			cfg.SotID,
 			*initAccessCmd,
 		)
-	}
 
-	if *userStatus {
+	case *userStatus:
 		return changeUserStatusInteractive(
 			services,
 			cfg.SotID,
 		)
+
+	case *backupCmd:
+		return runBackup(services)
+
+	case *restoreCmd != "":
+		return runRestore(
+			services,
+			*restoreCmd,
+		)
+
+	case *cancelRestoreCmd:
+		return cancelRestore(services)
 	}
 
 	return serve(
 		cfg,
 		services,
 	)
+}
+
+func validateCommands(
+	initAccessCmd string,
+	userStatus bool,
+	backupCmd bool,
+	restoreCmd string,
+	cancelRestoreCmd bool,
+) error {
+	commandCount := 0
+
+	if initAccessCmd != "" {
+		commandCount++
+	}
+
+	if userStatus {
+		commandCount++
+	}
+
+	if backupCmd {
+		commandCount++
+	}
+
+	if restoreCmd != "" {
+		commandCount++
+	}
+
+	if cancelRestoreCmd {
+		commandCount++
+	}
+
+	if commandCount > 1 {
+		return fmt.Errorf(
+			"only one command can be executed at a time",
+		)
+	}
+
+	return nil
+}
+
+func runBackup(
+	services *tacpassapp.Services,
+) error {
+	fmt.Println("Preparing backup...")
+
+	if err := services.Backup.Prepare(); err != nil {
+		return fmt.Errorf(
+			"prepare backup: %w",
+			err,
+		)
+	}
+
+	fmt.Println("Starting backup...")
+
+	if _, err := services.Backup.StartBackup(); err != nil {
+		return fmt.Errorf(
+			"start backup: %w",
+			err,
+		)
+	}
+
+	fmt.Println("Backup started successfully.")
+
+	return nil
+}
+
+func runRestore(
+	services *tacpassapp.Services,
+	checkpointName string,
+) error {
+	fmt.Printf(
+		"Preparing restore from checkpoint %q...\n",
+		checkpointName,
+	)
+
+	if err := services.Backup.PrepareRestore(
+		checkpointName,
+	); err != nil {
+		return fmt.Errorf(
+			"prepare restore: %w",
+			err,
+		)
+	}
+
+	fmt.Println("Starting restore...")
+
+	if err := services.Backup.StartRestore(); err != nil {
+		return fmt.Errorf(
+			"start restore: %w",
+			err,
+		)
+	}
+
+	fmt.Println()
+	fmt.Println("Restore prepared successfully.")
+	fmt.Println("Restart tacpassd to apply the restore.")
+
+	return nil
+}
+
+func cancelRestore(
+	services *tacpassapp.Services,
+) error {
+	fmt.Println("Cancelling pending restore...")
+
+	if err := services.Backup.CancelRestore(); err != nil {
+		return fmt.Errorf(
+			"cancel restore: %w",
+			err,
+		)
+	}
+
+	fmt.Println("Pending restore cancelled successfully.")
+
+	return nil
 }
 
 func serve(
@@ -255,7 +422,10 @@ func initAccess(
 
 	encodedKey, err := keyPair.EncodedKey()
 	if err != nil {
-		return fmt.Errorf("encode secret key: %w", err)
+		return fmt.Errorf(
+			"encode secret key: %w",
+			err,
+		)
 	}
 
 	fmt.Println()

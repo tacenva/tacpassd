@@ -7,16 +7,16 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tacenva/tacenva-core/backup"
+	corebackup "github.com/tacenva/tacenva-core/backup"
 	"github.com/tacenva/tacenva-core/config"
 )
 
 type Handler struct {
-	backupService *backup.Service
+	backupService *corebackup.Service
 }
 
 func NewHandler(
-	backupService *backup.Service,
+	backupService *corebackup.Service,
 	cfg *config.Config,
 ) *Handler {
 	return &Handler{
@@ -29,11 +29,7 @@ func (h *Handler) StartBackup(
 	r *http.Request,
 ) {
 	if r.Method != http.MethodPost {
-		http.Error(
-			w,
-			"method not allowed",
-			http.StatusMethodNotAllowed,
-		)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
@@ -55,11 +51,7 @@ func (h *Handler) GetBackupStatus(
 	r *http.Request,
 ) {
 	if r.Method != http.MethodGet {
-		http.Error(
-			w,
-			"method not allowed",
-			http.StatusMethodNotAllowed,
-		)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
@@ -69,20 +61,14 @@ func (h *Handler) GetBackupStatus(
 		return
 	}
 
-	w.Header().Set(
-		"Content-Type",
-		"application/json",
-	)
-
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 
-	_ = json.NewEncoder(w).Encode(
-		struct {
-			Status string `json:"status"`
-		}{
-			Status: status,
-		},
-	)
+	_ = json.NewEncoder(w).Encode(struct {
+		Status string `json:"status"`
+	}{
+		Status: status,
+	})
 }
 
 func (h *Handler) ListCheckpoints(
@@ -90,11 +76,7 @@ func (h *Handler) ListCheckpoints(
 	r *http.Request,
 ) {
 	if r.Method != http.MethodGet {
-		http.Error(
-			w,
-			"method not allowed",
-			http.StatusMethodNotAllowed,
-		)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
@@ -144,16 +126,64 @@ func (h *Handler) ListCheckpoints(
 		return
 	}
 
-	w.Header().Set(
-		"Content-Type",
-		"application/json",
-	)
-
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 
 	if err := json.NewEncoder(w).Encode(checkpoints); err != nil {
 		log.Printf("encode checkpoints: %s", err)
 	}
+}
+
+func (h *Handler) DeleteCheckpoint(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	if r.Method != http.MethodDelete {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	checkpointName := r.PathValue("checkpointName")
+	if checkpointName == "" {
+		http.Error(w, "checkpoint name is required", http.StatusBadRequest)
+		return
+	}
+
+	if err := h.backupService.DeleteCheckpoint(checkpointName); err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// StartRestore starts the restore workflow for the specified checkpoint.
+func (h *Handler) StartRestore(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	checkpointName := r.PathValue("checkpointName")
+	if checkpointName == "" {
+		http.Error(w, "checkpoint name is required", http.StatusBadRequest)
+		return
+	}
+
+	if err := h.backupService.PrepareRestore(checkpointName); err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
+	if err := h.backupService.StartRestore(); err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusAccepted)
 }
 
 func (h *Handler) handleServiceError(
@@ -163,10 +193,18 @@ func (h *Handler) handleServiceError(
 	log.Printf("backup error: %s", err)
 
 	switch {
-	case errors.Is(err, backup.ErrBackupInProgress):
+	case errors.Is(err, corebackup.ErrBackupInProgress):
 		http.Error(
 			w,
-			"backup already in progress",
+			"backup or restore operation already in progress",
+			http.StatusConflict,
+		)
+
+	case errors.Is(err, corebackup.ErrRestoreNotPending),
+		errors.Is(err, corebackup.ErrRestoreAlreadyApplied):
+		http.Error(
+			w,
+			err.Error(),
 			http.StatusConflict,
 		)
 
@@ -179,30 +217,16 @@ func (h *Handler) handleServiceError(
 	}
 }
 
-func (h *Handler) DeleteCheckpoint(
+func (h *Handler) CancelRestore(
 	w http.ResponseWriter,
 	r *http.Request,
 ) {
-	if r.Method != http.MethodDelete {
-		http.Error(
-			w,
-			"method not allowed",
-			http.StatusMethodNotAllowed,
-		)
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	checkpointName := r.PathValue("checkpointName")
-	if checkpointName == "" {
-		http.Error(
-			w,
-			"checkpoint name is required",
-			http.StatusBadRequest,
-		)
-		return
-	}
-
-	if err := h.backupService.DeleteCheckpoint(checkpointName); err != nil {
+	if err := h.backupService.CancelRestore(); err != nil {
 		h.handleServiceError(w, err)
 		return
 	}

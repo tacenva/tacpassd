@@ -212,4 +212,14 @@ func (r *Router) registerBackupRoutes(
 		"DELETE /backup/checkpoints/{checkpointName}",
 		handler.DeleteCheckpoint,
 	)
+
+	r.handle(
+		"POST /backup/checkpoints/{checkpointName}/restore",
+		handler.StartRestore,
+	)
+
+	r.handle(
+		"POST /backup/restore/cancel",
+		handler.CancelRestore,
+	)
 }
