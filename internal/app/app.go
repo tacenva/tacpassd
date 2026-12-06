@@ -203,7 +203,7 @@ func runBackup(
 ) error {
 	fmt.Println("Preparing backup...")
 
-	if err := services.Backup.Prepare(); err != nil {
+	if err := services.Backup.Internal.Prepare(); err != nil {
 		return fmt.Errorf(
 			"prepare backup: %w",
 			err,
@@ -212,7 +212,7 @@ func runBackup(
 
 	fmt.Println("Starting backup...")
 
-	if _, err := services.Backup.StartBackup(); err != nil {
+	if _, err := services.Backup.Internal.StartBackup(); err != nil {
 		return fmt.Errorf(
 			"start backup: %w",
 			err,
@@ -233,7 +233,7 @@ func runRestore(
 		checkpointName,
 	)
 
-	if err := services.Backup.PrepareRestore(
+	if err := services.Backup.Internal.PrepareRestore(
 		checkpointName,
 	); err != nil {
 		return fmt.Errorf(
@@ -244,7 +244,7 @@ func runRestore(
 
 	fmt.Println("Starting restore...")
 
-	if err := services.Backup.StartRestore(); err != nil {
+	if err := services.Backup.Internal.StartRestore(); err != nil {
 		return fmt.Errorf(
 			"start restore: %w",
 			err,
@@ -263,7 +263,7 @@ func cancelRestore(
 ) error {
 	fmt.Println("Cancelling pending restore...")
 
-	if err := services.Backup.CancelRestore(); err != nil {
+	if err := services.Backup.Internal.CancelRestore(); err != nil {
 		return fmt.Errorf(
 			"cancel restore: %w",
 			err,

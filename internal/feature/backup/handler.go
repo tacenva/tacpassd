@@ -9,6 +9,7 @@ import (
 
 	corebackup "github.com/tacenva/tacenva-core/backup"
 	"github.com/tacenva/tacenva-core/config"
+	"github.com/tacenva/tacpassd/internal/middleware"
 )
 
 type Handler struct {
@@ -33,12 +34,18 @@ func (h *Handler) StartBackup(
 		return
 	}
 
-	if err := h.backupService.Prepare(); err != nil {
+	authorizedUser := middleware.GetauthorizedUser(r)
+	if authorizedUser == nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	if err := h.backupService.Prepare(authorizedUser); err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
 
-	if _, err := h.backupService.StartBackup(); err != nil {
+	if _, err := h.backupService.StartBackup(authorizedUser); err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
@@ -55,7 +62,13 @@ func (h *Handler) GetBackupStatus(
 		return
 	}
 
-	status, err := h.backupService.GetStatus()
+	authorizedUser := middleware.GetauthorizedUser(r)
+	if authorizedUser == nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	status, err := h.backupService.GetStatus(authorizedUser)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
@@ -77,6 +90,12 @@ func (h *Handler) ListCheckpoints(
 ) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	authorizedUser := middleware.GetauthorizedUser(r)
+	if authorizedUser == nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
@@ -120,7 +139,11 @@ func (h *Handler) ListCheckpoints(
 		return
 	}
 
-	checkpoints, err := h.backupService.List(startDate, endDate)
+	checkpoints, err := h.backupService.List(
+		authorizedUser,
+		startDate,
+		endDate,
+	)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
@@ -143,13 +166,22 @@ func (h *Handler) DeleteCheckpoint(
 		return
 	}
 
+	authorizedUser := middleware.GetauthorizedUser(r)
+	if authorizedUser == nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
 	checkpointName := r.PathValue("checkpointName")
 	if checkpointName == "" {
 		http.Error(w, "checkpoint name is required", http.StatusBadRequest)
 		return
 	}
 
-	if err := h.backupService.DeleteCheckpoint(checkpointName); err != nil {
+	if err := h.backupService.DeleteCheckpoint(
+		authorizedUser,
+		checkpointName,
+	); err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
@@ -157,7 +189,6 @@ func (h *Handler) DeleteCheckpoint(
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// StartRestore starts the restore workflow for the specified checkpoint.
 func (h *Handler) StartRestore(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -167,54 +198,32 @@ func (h *Handler) StartRestore(
 		return
 	}
 
+	authorizedUser := middleware.GetauthorizedUser(r)
+	if authorizedUser == nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
 	checkpointName := r.PathValue("checkpointName")
 	if checkpointName == "" {
 		http.Error(w, "checkpoint name is required", http.StatusBadRequest)
 		return
 	}
 
-	if err := h.backupService.PrepareRestore(checkpointName); err != nil {
+	if err := h.backupService.PrepareRestore(
+		authorizedUser,
+		checkpointName,
+	); err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
 
-	if err := h.backupService.StartRestore(); err != nil {
+	if err := h.backupService.StartRestore(authorizedUser); err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
 
 	w.WriteHeader(http.StatusAccepted)
-}
-
-func (h *Handler) handleServiceError(
-	w http.ResponseWriter,
-	err error,
-) {
-	log.Printf("backup error: %s", err)
-
-	switch {
-	case errors.Is(err, corebackup.ErrBackupInProgress):
-		http.Error(
-			w,
-			"backup or restore operation already in progress",
-			http.StatusConflict,
-		)
-
-	case errors.Is(err, corebackup.ErrRestoreNotPending),
-		errors.Is(err, corebackup.ErrRestoreAlreadyApplied):
-		http.Error(
-			w,
-			err.Error(),
-			http.StatusConflict,
-		)
-
-	default:
-		http.Error(
-			w,
-			"internal server error",
-			http.StatusInternalServerError,
-		)
-	}
 }
 
 func (h *Handler) CancelRestore(
@@ -226,10 +235,46 @@ func (h *Handler) CancelRestore(
 		return
 	}
 
-	if err := h.backupService.CancelRestore(); err != nil {
+	authorizedUser := middleware.GetauthorizedUser(r)
+	if authorizedUser == nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	if err := h.backupService.CancelRestore(authorizedUser); err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) handleServiceError(
+	w http.ResponseWriter,
+	err error,
+) {
+	log.Printf("backup error: %s", err)
+
+	switch {
+	case errors.Is(err, corebackup.ErrForbidden):
+		http.Error(w, "forbidden", http.StatusForbidden)
+
+	case errors.Is(err, corebackup.ErrBackupInProgress):
+		http.Error(
+			w,
+			"backup or restore operation already in progress",
+			http.StatusConflict,
+		)
+
+	case errors.Is(err, corebackup.ErrRestoreNotPending),
+		errors.Is(err, corebackup.ErrRestoreAlreadyApplied):
+		http.Error(w, err.Error(), http.StatusConflict)
+
+	default:
+		http.Error(
+			w,
+			"internal server error",
+			http.StatusInternalServerError,
+		)
+	}
 }
