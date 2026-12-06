@@ -51,8 +51,10 @@ jobs:
         env:
           BUMP: ${{ inputs.bump }}
         run: |
-          LAST_TAG=$(git tag --list "v[0-9]*.[0-9]*.[0-9]*" \
-            --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
+          LAST_TAG=$(git tag --list \
+            | grep -E '^v[1-9][0-9]*\.[0-9]+\.[0-9]+$' \
+            | sort -V \
+            | tail -n 1)
 
           if [[ -z "$LAST_TAG" ]]; then
             MAJOR=1
