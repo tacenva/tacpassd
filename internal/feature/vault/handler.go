@@ -20,26 +20,24 @@ import (
 )
 
 type Handler struct {
-	vault              *vault.Service
-	vaultRecordService *vaultrecord.Service
+	vaultService       *vault.SotService
+	vaultRecordService *vaultrecord.Remote
 	vaultDir           string
 	sotID              string
 }
 
 func NewHandler(
-	vault *vault.Service,
+	vaultService *vault.SotService,
+	vaultRecordService *vaultrecord.Remote,
 	cfg *config.Config,
 ) *Handler {
 	return &Handler{
-		vault:              vault,
-		vaultRecordService: vault.GetVaultRecordService(),
+		vaultService:       vaultService,
+		vaultRecordService: vaultRecordService,
 		vaultDir:           cfg.VaultDir(nil),
 		sotID:              cfg.SotID,
 	}
 }
-
-// [TODO]
-// This contract just can provide v2, need to provide v1 too. the algorithm is still the same
 
 func parseSyncQuery(
 	r *http.Request,
@@ -176,7 +174,7 @@ func (h *Handler) SyncVault(
 		pendingChange.Metadata = metadata
 	}
 
-	allowedChanges, err := h.vault.Sot.Sync(
+	allowedChanges, err := h.vaultService.Sync(
 		authorizedUser,
 		&pendingChange,
 	)
@@ -211,7 +209,7 @@ func (h *Handler) VaultChangeCount(
 		return
 	}
 
-	pendingTotalChanges, err := h.vault.Sot.GetChangeCount(
+	pendingTotalChanges, err := h.vaultService.GetChangeCount(
 		authorizedUser,
 		startChangeID,
 	)
@@ -246,7 +244,7 @@ func (h *Handler) GetVaultChangesAfter(
 		return
 	}
 
-	changes, err := h.vault.Sot.GetChangesAfter(
+	changes, err := h.vaultService.GetChangesAfter(
 		authorizedUser,
 		req,
 	)
@@ -281,7 +279,7 @@ func (h *Handler) GetRecordSyncLatestChangeID(
 		return
 	}
 
-	lastChangeID, err := h.vaultRecordService.Remote.GetSyncLatestChangeId(
+	lastChangeID, err := h.vaultRecordService.GetSyncLatestChangeId(
 		vaultID,
 	)
 	if err != nil {
@@ -321,7 +319,7 @@ func (h *Handler) GetRecordBlob(
 		return
 	}
 
-	data, err := h.vaultRecordService.Remote.GetBlob(
+	data, err := h.vaultRecordService.GetBlob(
 		authorizedUser,
 		vaultID,
 		h.sotID,
@@ -370,7 +368,7 @@ func (h *Handler) StoreRecordBlob(
 		return
 	}
 
-	err = h.vaultRecordService.Remote.StoreBlob(
+	err = h.vaultRecordService.StoreBlob(
 		authorizedUser,
 		vaultID,
 		data,
@@ -409,7 +407,7 @@ func (h *Handler) RecordChangeCount(
 		return
 	}
 
-	count, err := h.vaultRecordService.Remote.GetChangeCount(
+	count, err := h.vaultRecordService.GetChangeCount(
 		vaultID,
 		startChangeID,
 	)
@@ -455,7 +453,7 @@ func (h *Handler) GetRecordChangesAfter(
 		return
 	}
 
-	changes, err := h.vaultRecordService.Remote.GetChangesAfter(
+	changes, err := h.vaultRecordService.GetChangesAfter(
 		vaultID,
 		req,
 	)
@@ -510,7 +508,7 @@ func (h *Handler) SyncRecord(
 		return
 	}
 
-	err = h.vaultRecordService.Remote.SyncOnSot(
+	err = h.vaultRecordService.SyncOnSot(
 		authorizedUser,
 		vaultID,
 		&pendingChange,
@@ -537,7 +535,7 @@ func (h *Handler) AllAccessGroup(
 		return
 	}
 
-	pendingTotalChanges, err := h.vault.AllAccessGroup(
+	pendingTotalChanges, err := h.vaultService.AllAccessGroup(
 		authorizedUser.AccessUnit.SotID,
 	)
 	if err != nil {
