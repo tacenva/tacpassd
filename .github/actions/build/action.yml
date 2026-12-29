@@ -68,7 +68,7 @@ runs:
 
         go build \
           -trimpath \
-          -ldflags="-s -w -X github.com/tacenva/tacpassd/internal/app.Version=${VERSION}" \
+          -ldflags="-s -w -X github.com/tacenva/tacpassd/app.Version=${VERSION}" \
           -o "dist/${NAME}" \
           ./cmd/tacpassd
 
