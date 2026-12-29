@@ -3,7 +3,7 @@ package main
 import (
 	"log"
 
-	"github.com/tacenva/tacpassd/internal/app"
+	"github.com/tacenva/tacpassd/app"
 )
 
 func main() {

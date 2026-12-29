@@ -8,8 +8,8 @@ import (
 	"github.com/tacenva/tacenva-core/config"
 	tacenvacontract "github.com/tacenva/tacenva-core/contract"
 	tacenvaentity "github.com/tacenva/tacenva-core/entity"
-	"github.com/tacenva/tacpassd/internal/middleware"
-	"github.com/tacenva/tacpassd/internal/reqmethod"
+	"github.com/tacenva/tacpassd/middleware"
+	"github.com/tacenva/tacpassd/reqmethod"
 )
 
 type Handler struct {

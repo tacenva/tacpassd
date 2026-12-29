@@ -9,7 +9,7 @@ import (
 
 	corebackup "github.com/tacenva/tacenva-core/backup"
 	"github.com/tacenva/tacenva-core/config"
-	"github.com/tacenva/tacpassd/internal/middleware"
+	"github.com/tacenva/tacpassd/middleware"
 )
 
 type Handler struct {

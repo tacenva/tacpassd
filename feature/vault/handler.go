@@ -15,8 +15,8 @@ import (
 	tacpasscontract "github.com/tacenva/tacpass-core/contract"
 	"github.com/tacenva/tacpass-core/vault"
 	"github.com/tacenva/tacpass-core/vaultrecord"
-	"github.com/tacenva/tacpassd/internal/middleware"
-	"github.com/tacenva/tacpassd/internal/reqmethod"
+	"github.com/tacenva/tacpassd/middleware"
+	"github.com/tacenva/tacpassd/reqmethod"
 )
 
 type Handler struct {
