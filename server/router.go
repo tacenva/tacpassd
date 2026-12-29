@@ -11,8 +11,8 @@ import (
 )
 
 type Router struct {
-	mux            *http.ServeMux
-	authMiddleware *middleware.Auth
+	Mux            *http.ServeMux
+	AuthMiddleware *middleware.Auth
 }
 
 func NewRouter(
@@ -21,10 +21,10 @@ func NewRouter(
 	accessControlHandler *accesscontrol.Handler,
 	vaultHandler *vault.Handler,
 	backupHandler *backup.Handler,
-) http.Handler {
+) *Router {
 	router := &Router{
-		mux:            http.NewServeMux(),
-		authMiddleware: authMiddleware,
+		Mux:            http.NewServeMux(),
+		AuthMiddleware: authMiddleware,
 	}
 
 	router.registerHealthRoutes()
@@ -33,21 +33,21 @@ func NewRouter(
 	router.registerVaultRoutes(vaultHandler)
 	router.registerBackupRoutes(backupHandler)
 
-	return router.mux
+	return router
 }
 
 func (r *Router) handle(
 	pattern string,
 	handler http.HandlerFunc,
 ) {
-	r.mux.Handle(
+	r.Mux.Handle(
 		pattern,
-		r.authMiddleware.Authenticate(handler),
+		r.AuthMiddleware.Authenticate(handler),
 	)
 }
 
 func (r *Router) registerHealthRoutes() {
-	r.mux.HandleFunc("GET /health", func(
+	r.Mux.HandleFunc("GET /health", func(
 		w http.ResponseWriter,
 		req *http.Request,
 	) {
@@ -58,7 +58,7 @@ func (r *Router) registerHealthRoutes() {
 func (r *Router) registerAuthRoutes(
 	handler *auth.Handler,
 ) {
-	r.mux.HandleFunc( // dont use middleware
+	r.Mux.HandleFunc( // dont use middleware
 		"POST /auth/enroll",
 		handler.Enroll,
 	)
